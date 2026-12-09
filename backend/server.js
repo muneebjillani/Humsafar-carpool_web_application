@@ -6,8 +6,10 @@ const User = require("./models/User");
 const Ride = require("./models/Ride");
 const auth = require("./middleware/auth");
 const RideRequest = require("./models/RideRequest");
+const cors = require("cors");
 
 const app = express();
+app.use(cors());
 app.use(express.json());
 
 mongoose

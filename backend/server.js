@@ -4,6 +4,7 @@ const bcrypt = require("bcryptjs");
 const User = require("./models/User");
 const jwt = require("jsonwebtoken");
 const auth = require("./middleware/auth");
+const Ride = require("./models/Ride");
 const app = express();
 app.use(express.json());
 
@@ -120,6 +121,55 @@ app.patch("/api/driver/verify", auth, async (req, res) => {
     ).select("-password");
 
     res.json({ message: "Driver verified", user });
+  } catch (err) {
+    res.status(500).json({ message: "Server error", error: err.message });
+  }
+});
+
+app.post("/api/rides", auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (user.driverStatus !== "verified") {
+      return res
+        .status(403)
+        .json({ message: "Only verified drivers can post rides" });
+    }
+
+    const activeRide = await Ride.findOne({
+      driver: req.userId,
+      status: { $in: ["open", "matched", "in_progress"] },
+    });
+    if (activeRide) {
+      return res
+        .status(400)
+        .json({ message: "You already have an open or active ride" });
+    }
+
+    const { start, destination, departureTime, fare, womenOnly } = req.body;
+
+    if (new Date(departureTime) <= new Date()) {
+      return res
+        .status(400)
+        .json({ message: "Departure time must be in the future" });
+    }
+
+    if (womenOnly && user.gender !== "female") {
+      return res
+        .status(403)
+        .json({ message: "Women-only filter is only for women users" });
+    }
+
+    const ride = new Ride({
+      driver: req.userId,
+      start,
+      destination,
+      departureTime,
+      fare,
+      womenOnly: Boolean(womenOnly),
+    });
+
+    await ride.save();
+    res.status(201).json({ message: "Ride posted", ride });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
   }
